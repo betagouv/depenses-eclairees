@@ -1,0 +1,1 @@
+"""Données statiques (référentiels dérivés)."""

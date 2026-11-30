@@ -17,3 +17,8 @@ last_extract
 /tmp/
 /htmlcov/
 /.coverage
+/runs/
+/report/analyze_entite_publique/*
+!/report/analyze_entite_publique/run.py
+/report/ugap_depot_pdf/
+*.egg-info/

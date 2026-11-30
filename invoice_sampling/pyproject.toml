@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "invoice-sampling"
+version = "0.1.0"
+description = "Exploration TF-IDF et échantillonnage de factures avant annotation"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "pandas>=2.2",
+  "pyarrow>=15",
+  "requests>=2.31",
+  "tqdm>=4.66",
+  "scikit-learn>=1.4",
+  "scipy>=1.11",
+  "matplotlib>=3.8",
+  "openpyxl>=3.1",
+]
+
+[project.scripts]
+invoice-sample-explore = "invoice_sampling.scripts.run_explore:main"
+invoice-sample-draw = "invoice_sampling.scripts.run_sample:main"
+invoice-sample-cyber = "invoice_sampling.scripts.run_cyber:main"
+invoice-sample-synthese-excel = "invoice_sampling.scripts.build_synthese_excel:main"
+invoice-sample-analyze-entite-publique = "invoice_sampling.scripts.run_analyze_entite_publique:main"
+invoice-sample-export-entite-publique-grist = "invoice_sampling.scripts.export_entite_publique_grist:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["invoice_sampling*"]
+
+[tool.setuptools.package-data]
+invoice_sampling = ["data/*.json"]
