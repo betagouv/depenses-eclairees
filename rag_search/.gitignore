@@ -1,0 +1,11 @@
+data/inbox/*
+!data/inbox/.gitkeep
+data/markdown/*
+!data/markdown/.gitkeep
+data/meta/*
+!data/meta/.gitkeep
+__pycache__/
+.pytest_cache/
+.DS_Store
+*.egg-info/
+.venv/

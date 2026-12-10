@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+import json
+from json import JSONDecodeError
+from typing import Any
+
+import httpx
+
+from rag_search.config import DEFAULT_MODEL, ensure_albert_env
+
+
+class LLMError(Exception):
+    def __init__(self, message: str, *, status_code: int | None = None, body: Any = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.body = body
+
+
+class AlbertChatClient:
+    def __init__(
+        self,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        timeout: float = 300.0,
+        client: httpx.Client | None = None,
+    ):
+        if api_key is None or base_url is None:
+            key, url = ensure_albert_env()
+            api_key = api_key or key
+            base_url = base_url or url
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self._client = client
+
+    def _post_chat(self, payload: dict) -> dict:
+        url = f"{self.base_url}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        if self._client is not None:
+            response = self._client.post(url, headers=headers, json=payload, timeout=self.timeout)
+        else:
+            response = httpx.post(url, headers=headers, json=payload, timeout=self.timeout)
+        if response.status_code >= 400:
+            raise LLMError(
+                f"Chat API error HTTP_{response.status_code}",
+                status_code=response.status_code,
+                body=response.text,
+            )
+        return response.json()
+
+    def chat_json(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        model: str = DEFAULT_MODEL,
+        temperature: float = 0.0,
+        json_retries: int = 1,
+    ) -> tuple[dict, str]:
+        """Returns (parsed_object, raw_content). Retries once on JSON decode failure."""
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+            "response_format": {"type": "json_object"},
+        }
+        attempt_messages = [m.copy() for m in messages]
+        last_raw = ""
+        attempts = 1 + max(0, json_retries)
+        for attempt in range(attempts):
+            data = self._post_chat(payload if attempt == 0 else {**payload, "messages": attempt_messages})
+            raw = data["choices"][0]["message"]["content"].strip()
+            last_raw = raw
+            try:
+                parsed = json.loads(raw)
+            except JSONDecodeError as exc:
+                if attempt >= attempts - 1:
+                    raise LLMError(
+                        f"Invalid JSON from model: {exc!s}",
+                        body=raw,
+                    ) from exc
+                attempt_messages.append({"role": "assistant", "content": raw})
+                attempt_messages.append(
+                    {
+                        "role": "user",
+                        "content": f"Corrige le JSON pour qu'il soit valide. Erreur: {exc!s}",
+                    }
+                )
+                continue
+            if not isinstance(parsed, dict):
+                raise LLMError("Model JSON must be an object", body=raw)
+            return parsed, raw
+        raise LLMError("Unexpected chat_json flow", body=last_raw)
