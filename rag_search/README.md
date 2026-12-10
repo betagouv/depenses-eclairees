@@ -1,8 +1,14 @@
 # rag_search (v1)
 
-Package autonome pour ingérer des documents (`pdf`, `docx`, `pptx`), produire du markdown, puis un résumé et des mots-clés via Albert (`openweight-medium`).
+Package autonome pour ingérer des documents (`pdf`, `docx`, `pptx`, et formats historiques `doc`, `ppt`, `pps`, `dot`, `pot`), produire du markdown, puis un résumé et des mots-clés via Albert (`openweight-medium`).
 
 Ne dépend pas de `docia` ni de Django.
+
+### Formats historiques Word / PowerPoint (sans LibreOffice)
+
+Les binaires OLE (`.doc`, `.ppt`, etc.) sont lus en **Python pur** via [`sharepoint-to-text`](https://github.com/thoniorf/sharepoint-to-text) : pas de binaire système, pas de Java/Tika. La qualité dépend du fichier (macros, mises en page complexes) ; les slides `.ppt` sont découpées quand le parseur le permet.
+
+Si l’extraction échoue : convertir une fois en `.docx`/`.pptx` sur une machine qui a Office, ou garder LibreOffice en dernier recours hors de ce package.
 
 ## Prérequis
 
@@ -78,7 +84,7 @@ pip install -e ".[dev,ui]"
 streamlit run app.py
 ```
 
-- Onglet **Déposer** : upload → pipeline (markdown, JSON, **embedding du résumé** dans `data/embeddings/`).
+- Onglet **Déposer** : glisser-déposer **plusieurs** PDF/DOCX/PPTX (`accept_multiple_files`), puis *Indexer tout*.
 - Onglet **Rechercher** :
   - **Lexical** : mots-clés + résumé (v2)
   - **Sémantique** : similarité cosinus sur `openweight-embeddings` (Albert / bge-m3)

@@ -11,6 +11,7 @@ dependencies = [
     "pytesseract",
     "python-docx",
     "python-pptx",
+    "sharepoint-to-text>=2.0.1,<3",
 ]
 
 [project.optional-dependencies]

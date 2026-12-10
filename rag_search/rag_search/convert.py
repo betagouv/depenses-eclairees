@@ -10,8 +10,9 @@ from PIL import Image
 from pptx import Presentation
 
 from rag_search.config import TESSERACT_LANG
+from rag_search.legacy_office import LEGACY_OFFICE_SUFFIXES, legacy_office_to_markdown
 
-SUPPORTED_SUFFIXES = {".pdf", ".docx", ".pptx"}
+SUPPORTED_SUFFIXES = {".pdf", ".docx", ".pptx"} | LEGACY_OFFICE_SUFFIXES
 
 
 def tesseract_available() -> bool:
@@ -32,6 +33,8 @@ def convert_to_markdown(path: Path | str) -> str:
         return docx_to_markdown(content)
     if suffix == ".pptx":
         return pptx_to_markdown(content)
+    if suffix in LEGACY_OFFICE_SUFFIXES:
+        return legacy_office_to_markdown(content, path.name)
     raise ValueError(f"Unsupported file type: {suffix}")
 
 

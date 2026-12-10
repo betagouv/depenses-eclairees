@@ -35,18 +35,24 @@ def main() -> None:
     meta_dir = DEFAULT_META
     embeddings_dir = DEFAULT_EMBEDDINGS
 
-    tab_upload, tab_search = st.tabs(["Déposer un document", "Rechercher"])
+    tab_upload, tab_search = st.tabs(["Déposer des documents", "Rechercher"])
 
     with tab_upload:
         st.caption("PDF, DOCX ou PPTX → markdown + résumé + mots-clés + embedding du résumé")
-        uploaded = st.file_uploader(
-            "Glisser-déposer un fichier",
+        uploads = st.file_uploader(
+            "Glisser-déposer un ou plusieurs fichiers",
             type=[ext.lstrip(".") for ext in sorted(SUPPORTED_SUFFIXES)],
+            accept_multiple_files=True,
         )
         force = st.checkbox("Forcer le retraitement si déjà indexé", value=False)
-        if uploaded and st.button("Indexer", type="primary"):
-            path = _save_upload(uploaded, inbox)
-            with st.spinner(f"Traitement de {uploaded.name}…"):
+        if uploads:
+            st.write(f"**{len(uploads)}** fichier(s) sélectionné(s)")
+        if uploads and st.button("Indexer tout", type="primary"):
+            ok = skipped = errors = 0
+            progress = st.progress(0, text="Indexation…")
+            for i, uploaded in enumerate(uploads):
+                progress.progress((i) / len(uploads), text=f"{uploaded.name} ({i + 1}/{len(uploads)})")
+                path = _save_upload(uploaded, inbox)
                 try:
                     result = process_file(
                         path,
@@ -56,14 +62,18 @@ def main() -> None:
                         force=force,
                     )
                 except LLMError as exc:
-                    st.error(f"Erreur API Albert : {exc}")
+                    errors += 1
+                    st.error(f"{uploaded.name} — API Albert : {exc}")
                 except Exception as exc:
-                    st.error(str(exc))
+                    errors += 1
+                    st.error(f"{uploaded.name} — {exc}")
                 else:
                     if result.skipped:
-                        st.info("Déjà indexé (cocher « Forcer » pour relancer).")
+                        skipped += 1
                     else:
-                        st.success(f"Indexé : {result.meta_path.name}")
+                        ok += 1
+            progress.progress(1.0, text="Terminé")
+            st.success(f"Indexés : {ok} · ignorés (déjà faits) : {skipped} · erreurs : {errors}")
 
     with tab_search:
         records = load_index(meta_dir)
