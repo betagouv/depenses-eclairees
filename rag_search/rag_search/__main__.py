@@ -19,7 +19,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--input", type=Path, default=data / "inbox", help="Folder with pdf, docx, pptx files")
     parser.add_argument("--markdown", type=Path, default=data / "markdown", help="Output folder for .md")
     parser.add_argument("--meta", type=Path, default=data / "meta", help="Output folder for summary JSON")
+    parser.add_argument("--embeddings", type=Path, default=data / "embeddings", help="Output folder for summary vectors")
     parser.add_argument("--model", type=str, default=DEFAULT_MODEL, help="Albert chat model name")
+    parser.add_argument("--no-embed", action="store_true", help="Skip embedding the summary after ingest")
     parser.add_argument("--force", action="store_true", help="Reprocess even if outputs exist")
     return parser
 
@@ -31,6 +33,8 @@ def main(argv: list[str] | None = None) -> int:
             args.input,
             markdown_dir=args.markdown,
             meta_dir=args.meta,
+            embeddings_dir=args.embeddings,
+            embed_summary=not args.no_embed,
             force=args.force,
             model=args.model,
         )

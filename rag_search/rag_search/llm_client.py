@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from rag_search.config import DEFAULT_MODEL, ensure_albert_env
+from rag_search.config import DEFAULT_EMBEDDING_MODEL, DEFAULT_MODEL, ensure_albert_env
 
 
 class LLMError(Exception):
@@ -93,3 +93,42 @@ class AlbertChatClient:
                 raise LLMError("Model JSON must be an object", body=raw)
             return parsed, raw
         raise LLMError("Unexpected chat_json flow", body=last_raw)
+
+    def embed_texts(
+        self,
+        texts: list[str],
+        *,
+        model: str = DEFAULT_EMBEDDING_MODEL,
+    ) -> list[list[float]]:
+        if not texts:
+            return []
+        url = f"{self.base_url}/embeddings"
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {"model": model, "input": texts, "encoding_format": "float"}
+        if self._client is not None:
+            response = self._client.post(url, headers=headers, json=payload, timeout=self.timeout)
+        else:
+            response = httpx.post(url, headers=headers, json=payload, timeout=self.timeout)
+        if response.status_code >= 400:
+            raise LLMError(
+                f"Embeddings API error HTTP_{response.status_code}",
+                status_code=response.status_code,
+                body=response.text,
+            )
+        data = response.json()
+        items = sorted(data.get("data", []), key=lambda row: row.get("index", 0))
+        vectors: list[list[float]] = []
+        for row in items:
+            embedding = row.get("embedding")
+            if not isinstance(embedding, list):
+                raise LLMError("Invalid embeddings response", body=data)
+            vectors.append([float(x) for x in embedding])
+        if len(vectors) != len(texts):
+            raise LLMError("Embeddings count mismatch", body=data)
+        return vectors
+
+    def embed_text(self, text: str, *, model: str = DEFAULT_EMBEDDING_MODEL) -> list[float]:
+        return self.embed_texts([text], model=model)[0]

@@ -89,6 +89,7 @@ def test_process_file_writes_meta(tmp_path):
         markdown_dir=md_dir,
         meta_dir=meta_dir,
         client=StubAlbertClient(),
+        embed_summary=False,
     )
 
     assert not out.skipped
@@ -127,6 +128,12 @@ def test_process_file_llm_error_no_meta(tmp_path):
             raise LLMError("fail", status_code=500)
 
     with pytest.raises(LLMError):
-        process_file(source, markdown_dir=md_dir, meta_dir=meta_dir, client=FailingClient())
+        process_file(
+            source,
+            markdown_dir=md_dir,
+            meta_dir=meta_dir,
+            client=FailingClient(),
+            embed_summary=False,
+        )
     assert (md_dir / "doc.md").is_file()
     assert not (meta_dir / "doc.json").is_file()

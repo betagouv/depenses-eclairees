@@ -4,8 +4,9 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from rag_search.config import DEFAULT_MODEL
+from rag_search.config import DEFAULT_EMBEDDING_MODEL, DEFAULT_MODEL
 from rag_search.convert import SUPPORTED_SUFFIXES, convert_to_markdown
+from rag_search.embeddings import upsert_summary_embedding
 from rag_search.llm_client import AlbertChatClient, LLMError
 from rag_search.summarize import summarize_markdown
 
@@ -40,6 +41,9 @@ def process_file(
     force: bool = False,
     model: str = DEFAULT_MODEL,
     client: AlbertChatClient | None = None,
+    embeddings_dir: Path | None = None,
+    embed_summary: bool = True,
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL,
 ) -> ProcessResult:
     source = source.resolve()
     if source.suffix.lower() not in SUPPORTED_SUFFIXES:
@@ -76,6 +80,18 @@ def process_file(
     }
     meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    if embed_summary:
+        ed = embeddings_dir if embeddings_dir is not None else meta_dir.parent / "embeddings"
+        llm = client or AlbertChatClient()
+        upsert_summary_embedding(
+            stem_for(source),
+            result.summary,
+            ed,
+            llm,
+            model=embedding_model,
+            force=force,
+        )
+
     return ProcessResult(source=source, markdown_path=md_path, meta_path=meta_path, skipped=False)
 
 
@@ -95,6 +111,9 @@ def process_folder(
     force: bool = False,
     model: str = DEFAULT_MODEL,
     client: AlbertChatClient | None = None,
+    embeddings_dir: Path | None = None,
+    embed_summary: bool = True,
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL,
 ) -> list[ProcessResult]:
     inbox = inbox.resolve()
     if not inbox.is_dir():
@@ -109,6 +128,9 @@ def process_folder(
                 force=force,
                 model=model,
                 client=client,
+                embeddings_dir=embeddings_dir,
+                embed_summary=embed_summary,
+                embedding_model=embedding_model,
             )
         )
     return results

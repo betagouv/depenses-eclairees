@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 DEFAULT_MODEL = "openweight-medium"
+DEFAULT_EMBEDDING_MODEL = "openweight-embeddings"
 TESSERACT_LANG = "fra"
 
 

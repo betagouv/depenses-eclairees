@@ -70,7 +70,7 @@ process_file(
 
 Le markdown complet est dans `data/markdown/<stem>.md` (prévu pour la recherche plein texte en v2).
 
-## Interface Streamlit (v2)
+## Interface Streamlit (v2 / v3)
 
 ```bash
 cd depenses-eclairees/rag_search
@@ -78,7 +78,12 @@ pip install -e ".[dev,ui]"
 streamlit run app.py
 ```
 
-- Onglet **Déposer** : upload PDF/DOCX/PPTX → pipeline v1 (fichiers dans `data/inbox/`).
-- Onglet **Rechercher** : requête sur les mots-clés indexés et le texte des résumés, classement par score (TOP N).
+- Onglet **Déposer** : upload → pipeline (markdown, JSON, **embedding du résumé** dans `data/embeddings/`).
+- Onglet **Rechercher** :
+  - **Lexical** : mots-clés + résumé (v2)
+  - **Sémantique** : similarité cosinus sur `openweight-embeddings` (Albert / bge-m3)
+  - **Hybride** : combinaison des deux (réglage du poids sémantique)
 
-Recherche plein texte sur le markdown : prévu en extension ; v3 ajoutera la recherche vectorielle (embeddings du résumé).
+Documents indexés avant v3 : bouton *Calculer les embeddings manquants* dans l’UI, ou relancer l’ingest avec `--force`.
+
+CLI : par défaut les embeddings sont calculés ; `--no-embed` pour les désactiver.

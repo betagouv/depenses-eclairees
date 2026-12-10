@@ -4,6 +4,8 @@ data/markdown/*
 !data/markdown/.gitkeep
 data/meta/*
 !data/meta/.gitkeep
+data/embeddings/*
+!data/embeddings/.gitkeep
 __pycache__/
 .pytest_cache/
 .DS_Store

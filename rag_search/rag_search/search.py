@@ -4,8 +4,14 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
+
+from rag_search.embeddings import StoredEmbedding, cosine_similarity
+from rag_search.llm_client import AlbertChatClient
 
 _WORD_RE = re.compile(r"\w+", re.UNICODE)
+
+SearchMode = Literal["lexical", "vector", "hybrid"]
 
 
 @dataclass
@@ -24,6 +30,7 @@ class SearchHit:
     score: float
     keyword_score: float
     summary_score: float
+    vector_score: float
     matched_keywords: list[str]
 
 
@@ -67,7 +74,7 @@ def load_index(meta_dir: Path) -> list[DocumentRecord]:
     return records
 
 
-def search(
+def search_lexical(
     query: str,
     records: list[DocumentRecord],
     *,
@@ -104,9 +111,120 @@ def search(
                     score=total,
                     keyword_score=keyword_score,
                     summary_score=summary_score,
+                    vector_score=0.0,
                     matched_keywords=matched,
                 )
             )
 
     hits.sort(key=lambda h: (-h.score, h.record.source_name))
     return hits[: max(1, top_k)]
+
+
+def search_vector(
+    query: str,
+    records: list[DocumentRecord],
+    embeddings: dict[str, StoredEmbedding],
+    *,
+    client: AlbertChatClient | None = None,
+    top_k: int = 10,
+) -> list[SearchHit]:
+    query = query.strip()
+    if not query or not records:
+        return []
+    client = client or AlbertChatClient()
+    query_vec = client.embed_text(query)
+    hits: list[SearchHit] = []
+    for record in records:
+        stored = embeddings.get(record.stem)
+        if not stored:
+            continue
+        sim = cosine_similarity(query_vec, stored.embedding)
+        if sim > 0:
+            hits.append(
+                SearchHit(
+                    record=record,
+                    score=sim,
+                    keyword_score=0.0,
+                    summary_score=0.0,
+                    vector_score=sim,
+                    matched_keywords=[],
+                )
+            )
+    hits.sort(key=lambda h: (-h.score, h.record.source_name))
+    return hits[: max(1, top_k)]
+
+
+def _normalize_lexical_score(score: float) -> float:
+    return score / (score + 10.0) if score > 0 else 0.0
+
+
+def search_hybrid(
+    query: str,
+    records: list[DocumentRecord],
+    embeddings: dict[str, StoredEmbedding],
+    *,
+    client: AlbertChatClient | None = None,
+    top_k: int = 10,
+    vector_weight: float = 0.6,
+) -> list[SearchHit]:
+    lexical_hits = {h.record.stem: h for h in search_lexical(query, records, top_k=len(records))}
+    vector_hits = {h.record.stem: h for h in search_vector(query, records, embeddings, client=client, top_k=len(records))}
+    stems = set(lexical_hits) | set(vector_hits)
+    if not stems:
+        return []
+
+    combined: list[SearchHit] = []
+    vw = min(1.0, max(0.0, vector_weight))
+    lw = 1.0 - vw
+    for stem in stems:
+        lex = lexical_hits.get(stem)
+        vec = vector_hits.get(stem)
+        record = (lex or vec).record
+        keyword_score = lex.keyword_score if lex else 0.0
+        summary_score = lex.summary_score if lex else 0.0
+        vector_score = vec.vector_score if vec else 0.0
+        lex_total = lex.score if lex else 0.0
+        lex_norm = _normalize_lexical_score(lex_total)
+        total = vw * vector_score + lw * lex_norm
+        if total <= 0:
+            continue
+        combined.append(
+            SearchHit(
+                record=record,
+                score=total,
+                keyword_score=keyword_score,
+                summary_score=summary_score,
+                vector_score=vector_score,
+                matched_keywords=lex.matched_keywords if lex else [],
+            )
+        )
+    combined.sort(key=lambda h: (-h.score, h.record.source_name))
+    return combined[: max(1, top_k)]
+
+
+def search(
+    query: str,
+    records: list[DocumentRecord],
+    *,
+    top_k: int = 10,
+    mode: SearchMode = "lexical",
+    embeddings: dict[str, StoredEmbedding] | None = None,
+    client: AlbertChatClient | None = None,
+    vector_weight: float = 0.6,
+) -> list[SearchHit]:
+    if mode == "lexical":
+        return search_lexical(query, records, top_k=top_k)
+    if mode == "vector":
+        if not embeddings:
+            return []
+        return search_vector(query, records, embeddings, client=client, top_k=top_k)
+    if not embeddings:
+        return search_lexical(query, records, top_k=top_k)
+    return search_hybrid(
+        query,
+        records,
+        embeddings,
+        client=client,
+        top_k=top_k,
+        vector_weight=vector_weight,
+    )
