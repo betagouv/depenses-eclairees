@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import streamlit as st
@@ -26,6 +27,19 @@ def _save_upload(uploaded, inbox: Path) -> Path:
     return dest
 
 
+def _show_document_meta(meta_path: Path, *, source_label: str) -> None:
+    try:
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        st.caption(f"Fichier source : `{source_label}`")
+        return
+    title = data.get("title") or "—"
+    suggested = data.get("suggested_filename") or "—"
+    st.markdown(f"**Titre** : {title}")
+    st.markdown(f"**Nom de fichier suggéré** : `{suggested}`")
+    st.caption(f"Fichier source : `{source_label}`")
+
+
 def main() -> None:
     st.set_page_config(page_title="rag_search", layout="wide")
     st.title("rag_search — ingestion & recherche")
@@ -44,7 +58,8 @@ def main() -> None:
             type=[ext.lstrip(".") for ext in sorted(SUPPORTED_SUFFIXES)],
             accept_multiple_files=True,
         )
-        force = st.checkbox("Forcer le retraitement si déjà indexé", value=False)
+        force = st.checkbox("Forcer le retraitement (LLM / meta) si déjà indexé", value=False)
+        reconvert = st.checkbox("Refaire l'extraction markdown (OCR / conversion)", value=False)
         if uploads:
             st.write(f"**{len(uploads)}** fichier(s) sélectionné(s)")
         if uploads and st.button("Indexer tout", type="primary"):
@@ -60,6 +75,7 @@ def main() -> None:
                         meta_dir=meta_dir,
                         embeddings_dir=embeddings_dir,
                         force=force,
+                        reconvert=reconvert,
                     )
                 except LLMError as exc:
                     errors += 1
@@ -68,6 +84,8 @@ def main() -> None:
                     errors += 1
                     st.error(f"{uploaded.name} — {exc}")
                 else:
+                    with st.expander(uploaded.name, expanded=not result.skipped):
+                        _show_document_meta(result.meta_path, source_label=uploaded.name)
                     if result.skipped:
                         skipped += 1
                     else:
@@ -84,7 +102,7 @@ def main() -> None:
             + (f" · {missing} sans vecteur" if missing else "")
         )
         if missing and st.button("Calculer les embeddings manquants"):
-            pairs = [(r.stem, r.summary) for r in records if r.stem not in embeddings]
+            pairs = [(r.stem, r.title, r.summary) for r in records if r.stem not in embeddings]
             with st.spinner("Appel Albert openweight-embeddings…"):
                 try:
                     updated, skipped = ensure_embeddings_for_records(pairs, embeddings_dir)
@@ -127,7 +145,12 @@ def main() -> None:
                     st.warning("Aucun résultat.")
                 for rank, hit in enumerate(hits, start=1):
                     with st.container(border=True):
-                        st.subheader(f"{rank}. {hit.record.source_name}")
+                        heading = hit.record.title or hit.record.source_name
+                        st.subheader(f"{rank}. {heading}")
+                        if hit.record.title:
+                            st.caption(f"Fichier : `{hit.record.source_name}`")
+                        if hit.record.suggested_filename:
+                            st.markdown(f"**Nom suggéré** : `{hit.record.suggested_filename}`")
                         parts = [
                             f"score {hit.score:.3f}",
                             f"lexical {hit.keyword_score:.0f}+{hit.summary_score:.0f}",

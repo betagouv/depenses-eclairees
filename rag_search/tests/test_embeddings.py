@@ -21,18 +21,19 @@ def test_upsert_summary_embedding_mock(tmp_path):
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     albert = AlbertChatClient(api_key="k", base_url="https://example/v1", client=client)
-    stored = upsert_summary_embedding("doc", "résumé test", tmp_path, albert)
+    stored = upsert_summary_embedding("doc", "Mon titre", "résumé test", tmp_path, albert)
     assert stored.stem == "doc"
     assert len(stored.embedding) == 3
     client.close()
 
 
 def test_upsert_skips_when_fingerprint_unchanged(tmp_path):
+    text = "T\n\nsame"
     save_stored_embedding(
         tmp_path,
         "doc",
         model="openweight-embeddings",
-        summary="same",
+        embedding_text=text,
         embedding=[0.1, 0.2],
     )
     calls = {"n": 0}
@@ -43,6 +44,6 @@ def test_upsert_skips_when_fingerprint_unchanged(tmp_path):
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     albert = AlbertChatClient(api_key="k", base_url="https://example/v1", client=client)
-    upsert_summary_embedding("doc", "same", tmp_path, albert)
+    upsert_summary_embedding("doc", "T", "same", tmp_path, albert)
     assert calls["n"] == 0
     client.close()

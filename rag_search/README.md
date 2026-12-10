@@ -55,7 +55,7 @@ cd depenses-eclairees/rag_search
 python -m rag_search --input data/inbox --markdown data/markdown --meta data/meta
 ```
 
-Options : `--model`, `--force` (réécrit markdown et JSON).
+Options : `--model`, `--force` (refait LLM + JSON + embeddings), `--reconvert` (refait aussi OCR/conversion), `--timeout`.
 
 ### Bibliothèque
 
@@ -72,7 +72,7 @@ process_file(
 
 ### Sortie JSON (`data/meta/<stem>.json`)
 
-- `source`, `markdown` (chemin du `.md`), `model`, `summary`, `keywords` (liste)
+- `source`, `markdown` (chemin du `.md`), `model`, `title`, `suggested_filename`, `summary`, `keywords` (liste)
 
 Le markdown complet est dans `data/markdown/<stem>.md` (prévu pour la recherche plein texte en v2).
 
@@ -87,7 +87,7 @@ streamlit run app.py
 - Onglet **Déposer** : glisser-déposer **plusieurs** PDF/DOCX/PPTX (`accept_multiple_files`), puis *Indexer tout*.
 - Onglet **Rechercher** :
   - **Lexical** : mots-clés + résumé (v2)
-  - **Sémantique** : similarité cosinus sur `openweight-embeddings` (Albert / bge-m3)
+  - **Sémantique** : cosinus sur `openweight-embeddings` (texte indexé = `titre` + `summary`)
   - **Hybride** : combinaison des deux (réglage du poids sémantique)
 
 Documents indexés avant v3 : bouton *Calculer les embeddings manquants* dans l’UI, ou relancer l’ingest avec `--force`.

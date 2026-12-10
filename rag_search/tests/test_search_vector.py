@@ -13,6 +13,8 @@ def _record(stem: str) -> DocumentRecord:
     return DocumentRecord(
         stem=stem,
         source_name=f"{stem}.pdf",
+        title="",
+        suggested_filename="",
         summary="s",
         keywords=[],
         markdown_path=None,

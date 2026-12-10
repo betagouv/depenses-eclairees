@@ -5,6 +5,7 @@ from pathlib import Path
 
 DEFAULT_MODEL = "openweight-medium"
 DEFAULT_EMBEDDING_MODEL = "openweight-embeddings"
+DEFAULT_HTTP_TIMEOUT = 600.0
 TESSERACT_LANG = "fra"
 
 

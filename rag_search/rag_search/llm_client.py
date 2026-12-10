@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import time
 from json import JSONDecodeError
 from typing import Any
 
 import httpx
 
-from rag_search.config import DEFAULT_EMBEDDING_MODEL, DEFAULT_MODEL, ensure_albert_env
+from rag_search.config import DEFAULT_EMBEDDING_MODEL, DEFAULT_HTTP_TIMEOUT, DEFAULT_MODEL, ensure_albert_env
 
 
 class LLMError(Exception):
@@ -21,7 +22,7 @@ class AlbertChatClient:
         self,
         api_key: str | None = None,
         base_url: str | None = None,
-        timeout: float = 300.0,
+        timeout: float = DEFAULT_HTTP_TIMEOUT,
         client: httpx.Client | None = None,
     ):
         if api_key is None or base_url is None:
@@ -33,23 +34,40 @@ class AlbertChatClient:
         self.timeout = timeout
         self._client = client
 
-    def _post_chat(self, payload: dict) -> dict:
-        url = f"{self.base_url}/chat/completions"
+    def _post_json(self, url: str, payload: dict, *, network_retries: int = 2) -> dict:
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
-        if self._client is not None:
-            response = self._client.post(url, headers=headers, json=payload, timeout=self.timeout)
-        else:
-            response = httpx.post(url, headers=headers, json=payload, timeout=self.timeout)
-        if response.status_code >= 400:
-            raise LLMError(
-                f"Chat API error HTTP_{response.status_code}",
-                status_code=response.status_code,
-                body=response.text,
-            )
-        return response.json()
+        attempts = 1 + max(0, network_retries)
+        last_network_error: Exception | None = None
+        for attempt in range(attempts):
+            try:
+                if self._client is not None:
+                    response = self._client.post(url, headers=headers, json=payload, timeout=self.timeout)
+                else:
+                    response = httpx.post(url, headers=headers, json=payload, timeout=self.timeout)
+            except (httpx.TimeoutException, httpx.ConnectError) as exc:
+                last_network_error = exc
+                if attempt >= attempts - 1:
+                    raise LLMError(
+                        f"Albert API network error ({exc.__class__.__name__})",
+                        body=str(exc),
+                    ) from exc
+                time.sleep(15 * (attempt + 1))
+                continue
+            if response.status_code >= 400:
+                raise LLMError(
+                    f"Albert API error HTTP_{response.status_code}",
+                    status_code=response.status_code,
+                    body=response.text,
+                )
+            return response.json()
+        raise LLMError("Unexpected HTTP flow", body=str(last_network_error))
+
+    def _post_chat(self, payload: dict) -> dict:
+        url = f"{self.base_url}/chat/completions"
+        return self._post_json(url, payload)
 
     def chat_json(
         self,
@@ -103,22 +121,8 @@ class AlbertChatClient:
         if not texts:
             return []
         url = f"{self.base_url}/embeddings"
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
         payload = {"model": model, "input": texts, "encoding_format": "float"}
-        if self._client is not None:
-            response = self._client.post(url, headers=headers, json=payload, timeout=self.timeout)
-        else:
-            response = httpx.post(url, headers=headers, json=payload, timeout=self.timeout)
-        if response.status_code >= 400:
-            raise LLMError(
-                f"Embeddings API error HTTP_{response.status_code}",
-                status_code=response.status_code,
-                body=response.text,
-            )
-        data = response.json()
+        data = self._post_json(url, payload)
         items = sorted(data.get("data", []), key=lambda row: row.get("index", 0))
         vectors: list[list[float]] = []
         for row in items:

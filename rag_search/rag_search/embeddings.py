@@ -18,8 +18,8 @@ class StoredEmbedding:
     path: Path
 
 
-def summary_fingerprint(summary: str) -> str:
-    return hashlib.sha256(summary.encode("utf-8")).hexdigest()[:16]
+def embedding_text_fingerprint(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def embedding_path(embeddings_dir: Path, stem: str) -> Path:
@@ -37,7 +37,7 @@ def load_stored_embedding(path: Path) -> StoredEmbedding | None:
     return StoredEmbedding(
         stem=path.stem,
         model=str(data.get("model", "")),
-        summary_fingerprint=str(data.get("summary_fingerprint", "")),
+        summary_fingerprint=str(data.get("text_fingerprint") or data.get("summary_fingerprint", "")),
         embedding=[float(x) for x in emb],
         path=path,
     )
@@ -48,7 +48,7 @@ def save_stored_embedding(
     stem: str,
     *,
     model: str,
-    summary: str,
+    embedding_text: str,
     embedding: list[float],
 ) -> Path:
     embeddings_dir.mkdir(parents=True, exist_ok=True)
@@ -56,7 +56,7 @@ def save_stored_embedding(
     payload = {
         "stem": stem,
         "model": model,
-        "summary_fingerprint": summary_fingerprint(summary),
+        "text_fingerprint": embedding_text_fingerprint(embedding_text),
         "embedding": embedding,
     }
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -65,6 +65,7 @@ def save_stored_embedding(
 
 def upsert_summary_embedding(
     stem: str,
+    title: str,
     summary: str,
     embeddings_dir: Path,
     client: AlbertChatClient | None = None,
@@ -74,18 +75,21 @@ def upsert_summary_embedding(
 ) -> StoredEmbedding:
     client = client or AlbertChatClient()
     path = embedding_path(embeddings_dir, stem)
-    fp = summary_fingerprint(summary)
+    title = title.strip()
+    summary = summary.strip()
+    embedding_text = f"{title}\n\n{summary}".strip() if title else summary
+    fp = embedding_text_fingerprint(embedding_text)
     if not force and path.is_file():
         stored = load_stored_embedding(path)
         if stored and stored.summary_fingerprint == fp and stored.model == model:
             return stored
 
-    vector = client.embed_text(summary, model=model)
+    vector = client.embed_text(embedding_text, model=model)
     save_stored_embedding(
         embeddings_dir,
         stem,
         model=model,
-        summary=summary,
+        embedding_text=embedding_text,
         embedding=vector,
     )
     return load_stored_embedding(path)  # type: ignore[return-value]
@@ -104,26 +108,29 @@ def load_embeddings_map(embeddings_dir: Path) -> dict[str, StoredEmbedding]:
 
 
 def ensure_embeddings_for_records(
-    records: list[tuple[str, str]],
+    records: list[tuple[str, str, str]],
     embeddings_dir: Path,
     client: AlbertChatClient | None = None,
     *,
     model: str = DEFAULT_EMBEDDING_MODEL,
     force: bool = False,
 ) -> tuple[int, int]:
-    """Each item is (stem, summary). Returns (created_or_updated, skipped)."""
+    """Each item is (stem, title, summary). Returns (created_or_updated, skipped)."""
     client = client or AlbertChatClient()
     updated = 0
     skipped = 0
-    for stem, summary in records:
+    for stem, title, summary in records:
+        title = title.strip()
+        summary = summary.strip()
+        embedding_text = f"{title}\n\n{summary}".strip() if title else summary
         path = embedding_path(embeddings_dir, stem)
-        fp = summary_fingerprint(summary)
+        fp = embedding_text_fingerprint(embedding_text)
         if not force and path.is_file():
             stored = load_stored_embedding(path)
             if stored and stored.summary_fingerprint == fp and stored.model == model:
                 skipped += 1
                 continue
-        upsert_summary_embedding(stem, summary, embeddings_dir, client, model=model, force=True)
+        upsert_summary_embedding(stem, title, summary, embeddings_dir, client, model=model, force=True)
         updated += 1
     return updated, skipped
 

@@ -6,7 +6,7 @@ import pytest
 from docx import Document
 
 from rag_search.llm_client import AlbertChatClient, LLMError
-from rag_search.pipeline import process_file
+from rag_search.pipeline import load_or_convert_markdown, process_file
 from rag_search.summarize import summarize_markdown
 
 
@@ -18,7 +18,16 @@ def _chat_response(content: str) -> dict:
 
 
 def test_chat_json_valid():
-    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=_chat_response('{"summary":"S","keywords":["a"]}'))))
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda req: httpx.Response(
+                200,
+                json=_chat_response(
+                    '{"title":"T","suggested_filename":"doc.pdf","summary":"S","keywords":["a"]}'
+                ),
+            )
+        )
+    )
     albert = AlbertChatClient(api_key="k", base_url="https://example/v1", client=client)
     parsed, raw = albert.chat_json([{"role": "user", "content": "x"}])
     assert parsed["summary"] == "S"
@@ -33,7 +42,10 @@ def test_chat_json_retry_on_invalid():
         calls["n"] += 1
         if calls["n"] == 1:
             return httpx.Response(200, json=_chat_response("not-json"))
-        return httpx.Response(200, json=_chat_response('{"summary":"OK","keywords":[]}'))
+        return httpx.Response(
+            200,
+            json=_chat_response('{"title":"T","suggested_filename":"ok.pdf","summary":"OK","keywords":[]}'),
+        )
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     albert = AlbertChatClient(api_key="k", base_url="https://example/v1", client=client)
@@ -58,7 +70,15 @@ def test_summarize_markdown_mock():
             lambda req: httpx.Response(
                 200,
                 json=_chat_response(
-                    json.dumps({"summary": "Résumé test.", "keywords": ["contrat", "contrat", "budget"]}, ensure_ascii=False)
+                    json.dumps(
+                        {
+                            "title": "Contrat type",
+                            "suggested_filename": "contrat_type.pdf",
+                            "summary": "Résumé test.",
+                            "keywords": ["contrat", "contrat", "budget"],
+                        },
+                        ensure_ascii=False,
+                    )
                 ),
             )
         )
@@ -72,7 +92,15 @@ def test_summarize_markdown_mock():
 
 class StubAlbertClient:
     def chat_json(self, messages, model="openweight-medium", temperature=0.0, json_retries=1):
-        return {"summary": "Un résumé.", "keywords": ["pipeline"]}, "{}"
+        return (
+            {
+                "title": "Doc pipeline",
+                "suggested_filename": "doc.docx",
+                "summary": "Un résumé.",
+                "keywords": ["pipeline"],
+            },
+            "{}",
+        )
 
 
 def test_process_file_writes_meta(tmp_path):
@@ -96,8 +124,22 @@ def test_process_file_writes_meta(tmp_path):
     assert out.markdown_path.is_file()
     assert out.meta_path.is_file()
     meta = json.loads(out.meta_path.read_text(encoding="utf-8"))
+    assert meta["title"] == "Doc pipeline"
+    assert meta["suggested_filename"] == "doc_pipeline.docx"
     assert meta["summary"] == "Un résumé."
     assert meta["keywords"] == ["pipeline"]
+
+
+def test_load_or_convert_reuses_existing_md(tmp_path, monkeypatch):
+    md_path = tmp_path / "doc.md"
+    md_path.write_text("contenu existant", encoding="utf-8")
+
+    def fail_convert(*args, **kwargs):
+        raise AssertionError("convert should not run")
+
+    monkeypatch.setattr("rag_search.pipeline.convert_to_markdown", fail_convert)
+    text = load_or_convert_markdown(tmp_path / "doc.pdf", md_path, reconvert=False)
+    assert text == "contenu existant"
 
 
 def test_process_file_skips_when_done(tmp_path):

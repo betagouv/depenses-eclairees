@@ -18,6 +18,8 @@ SearchMode = Literal["lexical", "vector", "hybrid"]
 class DocumentRecord:
     stem: str
     source_name: str
+    title: str
+    suggested_filename: str
     summary: str
     keywords: list[str]
     markdown_path: Path | None
@@ -61,10 +63,14 @@ def load_index(meta_dir: Path) -> list[DocumentRecord]:
         source_name = Path(str(source)).name
         md = data.get("markdown")
         markdown_path = Path(md) if isinstance(md, str) else None
+        title = data.get("title") if isinstance(data.get("title"), str) else ""
+        suggested = data.get("suggested_filename") if isinstance(data.get("suggested_filename"), str) else ""
         records.append(
             DocumentRecord(
                 stem=path.stem,
                 source_name=source_name,
+                title=title.strip(),
+                suggested_filename=suggested.strip(),
                 summary=summary,
                 keywords=kw,
                 markdown_path=markdown_path,
