@@ -70,7 +70,15 @@ process_file(
 
 Le markdown complet est dans `data/markdown/<stem>.md` (prévu pour la recherche plein texte en v2).
 
-## Évolutions prévues
+## Interface Streamlit (v2)
 
-- **v2** : interface Streamlit (drag & drop), recherche sur mots-clés et résumé, TOP résultats.
-- **v3** : embeddings du résumé pour recherche vectorielle.
+```bash
+cd depenses-eclairees/rag_search
+pip install -e ".[dev,ui]"
+streamlit run app.py
+```
+
+- Onglet **Déposer** : upload PDF/DOCX/PPTX → pipeline v1 (fichiers dans `data/inbox/`).
+- Onglet **Rechercher** : requête sur les mots-clés indexés et le texte des résumés, classement par score (TOP N).
+
+Recherche plein texte sur le markdown : prévu en extension ; v3 ajoutera la recherche vectorielle (embeddings du résumé).

@@ -8,5 +8,6 @@ if [[ ! -f pyproject.toml ]]; then
   echo "Utilisez: cd $(dirname "$ROOT")/rag_search && ./install.sh"
   exit 1
 fi
-pip install -e ".[dev]"
-echo "OK. Lancer: python -m rag_search --input data/inbox --markdown data/markdown --meta data/meta"
+pip install -e ".[dev,ui]"
+echo "CLI:  python -m rag_search --input data/inbox --markdown data/markdown --meta data/meta"
+echo "UI:   streamlit run app.py"
