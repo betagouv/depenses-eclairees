@@ -17,6 +17,18 @@ def _chat_response(content: str) -> dict:
     }
 
 
+def test_ocr_page_image_mock():
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda req: httpx.Response(200, json=_chat_response("## Page\n\nTexte extrait."))
+        )
+    )
+    albert = AlbertChatClient(api_key="k", base_url="https://example/v1", client=client)
+    text = albert.ocr_page_image(b"\xff\xd8\xff\xd9")
+    assert "Texte extrait" in text
+    client.close()
+
+
 def test_chat_json_valid():
     client = httpx.Client(
         transport=httpx.MockTransport(

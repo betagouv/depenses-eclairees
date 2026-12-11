@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import time
 from json import JSONDecodeError
@@ -7,7 +8,18 @@ from typing import Any
 
 import httpx
 
-from rag_search.config import DEFAULT_EMBEDDING_MODEL, DEFAULT_HTTP_TIMEOUT, DEFAULT_MODEL, ensure_albert_env
+from rag_search.config import (
+    DEFAULT_EMBEDDING_MODEL,
+    DEFAULT_HTTP_TIMEOUT,
+    DEFAULT_MODEL,
+    DEFAULT_OCR_MODEL,
+    ensure_albert_env,
+)
+
+OCR_PAGE_PROMPT = (
+    "Extrais tout le texte lisible de cette page de document. "
+    "Réponds uniquement avec le contenu en markdown, sans commentaire ni préambule."
+)
 
 
 class LLMError(Exception):
@@ -68,6 +80,33 @@ class AlbertChatClient:
     def _post_chat(self, payload: dict) -> dict:
         url = f"{self.base_url}/chat/completions"
         return self._post_json(url, payload)
+
+    def ocr_page_image(
+        self,
+        image_jpeg: bytes,
+        *,
+        model: str = DEFAULT_OCR_MODEL,
+        max_tokens: int = 4096,
+    ) -> str:
+        """OCR one page via Albert openweight-ocr (LightOnOCR) on /v1/chat/completions."""
+        b64 = base64.b64encode(image_jpeg).decode("utf-8")
+        data_uri = f"data:image/jpeg;base64,{b64}"
+        payload = {
+            "model": model,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": OCR_PAGE_PROMPT},
+                        {"type": "image_url", "image_url": {"url": data_uri}},
+                    ],
+                }
+            ],
+            "temperature": 0.2,
+            "max_tokens": max_tokens,
+        }
+        data = self._post_chat(payload)
+        return data["choices"][0]["message"]["content"].strip()
 
     def chat_json(
         self,

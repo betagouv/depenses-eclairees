@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from rag_search.config import DEFAULT_EMBEDDING_MODEL, DEFAULT_HTTP_TIMEOUT, DEFAULT_MODEL
+from rag_search.config import DEFAULT_EMBEDDING_MODEL, DEFAULT_HTTP_TIMEOUT, DEFAULT_MODEL, DEFAULT_OCR_WORKERS
 from rag_search.convert import SUPPORTED_SUFFIXES, convert_to_markdown
 from rag_search.embeddings import upsert_summary_embedding
 from rag_search.llm_client import AlbertChatClient, LLMError
@@ -35,11 +35,18 @@ def is_already_done(source: Path, markdown_dir: Path, meta_dir: Path) -> bool:
     return md_path.is_file() and meta_path.is_file()
 
 
-def load_or_convert_markdown(source: Path, md_path: Path, *, reconvert: bool) -> str:
+def load_or_convert_markdown(
+    source: Path,
+    md_path: Path,
+    *,
+    reconvert: bool,
+    ocr_client: AlbertChatClient | None = None,
+    ocr_workers: int = DEFAULT_OCR_WORKERS,
+) -> str:
     """Reuse existing markdown unless missing or reconvert requested."""
     if md_path.is_file() and not reconvert:
         return md_path.read_text(encoding="utf-8")
-    markdown = convert_to_markdown(source)
+    markdown = convert_to_markdown(source, ocr_client=ocr_client, ocr_workers=ocr_workers)
     md_path.write_text(markdown, encoding="utf-8")
     return markdown
 
@@ -68,7 +75,14 @@ def process_file(
     if not force and is_already_done(source, markdown_dir, meta_dir):
         return ProcessResult(source=source, markdown_path=md_path, meta_path=meta_path, skipped=True)
 
-    markdown = load_or_convert_markdown(source, md_path, reconvert=reconvert)
+    llm = client or AlbertChatClient()
+    markdown = load_or_convert_markdown(
+        source,
+        md_path,
+        reconvert=reconvert,
+        ocr_client=llm,
+        ocr_workers=DEFAULT_OCR_WORKERS,
+    )
 
     try:
         result = summarize_markdown(
@@ -95,7 +109,6 @@ def process_file(
 
     if embed_summary:
         ed = embeddings_dir if embeddings_dir is not None else meta_dir.parent / "embeddings"
-        llm = client or AlbertChatClient()
         upsert_summary_embedding(
             stem_for(source),
             result.title,

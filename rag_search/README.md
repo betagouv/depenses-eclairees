@@ -13,11 +13,7 @@ Si l’extraction échoue : convertir une fois en `.docx`/`.pptx` sur une machin
 ## Prérequis
 
 - Python 3.13+
-- [Tesseract](https://github.com/tesseract-ocr/tesseract) avec la langue `fra` (PDF uniquement, OCR systématique page par page)
-
-```bash
-brew install tesseract tesseract-lang
-```
+- Clés Albert (`ALBERT_API_KEY`, `ALBERT_BASE_URL` dans le `.env` à la racine du dépôt) — le **PDF** passe par l’OCR Albert `openweight-ocr` (LightOnOCR) : chaque page est rendue en JPEG puis envoyée à l’API (jusqu’à **20** requêtes en parallèle).
 
 ## Installation
 

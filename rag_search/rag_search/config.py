@@ -5,8 +5,11 @@ from pathlib import Path
 
 DEFAULT_MODEL = "openweight-medium"
 DEFAULT_EMBEDDING_MODEL = "openweight-embeddings"
+DEFAULT_OCR_MODEL = "openweight-ocr"
 DEFAULT_HTTP_TIMEOUT = 600.0
-TESSERACT_LANG = "fra"
+OCR_PAGE_DPI = 200
+OCR_MAX_LONG_EDGE = 1540
+DEFAULT_OCR_WORKERS = 20
 
 
 def find_repo_root(start: Path | None = None) -> Path | None:

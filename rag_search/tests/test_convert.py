@@ -3,12 +3,22 @@ from __future__ import annotations
 import io
 
 import pymupdf
-import pytest
 from docx import Document
 from pptx import Presentation
 from pptx.util import Inches, Pt
 
-from rag_search.convert import convert_to_markdown, docx_to_markdown, pptx_to_markdown, tesseract_available
+from rag_search.convert import convert_to_markdown, docx_to_markdown, pdf_to_markdown, pptx_to_markdown
+
+
+class MockOcrClient:
+    def __init__(self, text: str = "Texte OCR simulé") -> None:
+        self.text = text
+        self.calls = 0
+
+    def ocr_page_image(self, image_jpeg: bytes, *, model=None, max_tokens: int = 4096) -> str:
+        self.calls += 1
+        assert image_jpeg.startswith(b"\xff\xd8")
+        return self.text
 
 
 def test_docx_to_markdown_in_memory():
@@ -43,14 +53,17 @@ def test_convert_docx_roundtrip(tmp_path):
     assert "Hello docx" in md
 
 
-@pytest.mark.skipif(not tesseract_available(), reason="tesseract not installed")
-def test_pdf_ocr_one_page(tmp_path):
+def test_pdf_ocr_mock_two_pages():
     doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((72, 72), "OCR test phrase", fontsize=14)
-    pdf_path = tmp_path / "one.pdf"
-    doc.save(pdf_path)
+    for _ in range(2):
+        page = doc.new_page()
+        page.insert_text((72, 72), "OCR test", fontsize=14)
+    pdf_bytes = doc.tobytes()
     doc.close()
-    md = convert_to_markdown(pdf_path)
+
+    ocr = MockOcrClient(text="ligne page")
+    md = pdf_to_markdown(pdf_bytes, ocr_client=ocr, ocr_workers=2)
+    assert ocr.calls == 2
     assert "## Page 1" in md
-    assert "OCR" in md.upper() or "phrase" in md.lower()
+    assert "## Page 2" in md
+    assert "ligne page" in md

@@ -8,7 +8,6 @@ dependencies = [
     "httpx",
     "pillow",
     "pymupdf",
-    "pytesseract",
     "python-docx",
     "python-pptx",
     "sharepoint-to-text>=2.0.1,<3",
